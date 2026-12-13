@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { ArrowRight, ChevronDown, Search, SlidersHorizontal } from 'lucide-react'
+import Link from 'next/link'
 
 const groups = [
   ['Get started', [['Quick start', 'quick-start'], ['Authentication', 'authentication']]],
@@ -35,15 +36,15 @@ export default function DocsPage() {
   const filteredGroups = useMemo(() => groups.map(([title, items]) => [title, items.filter(([label]) => `${title} ${label}`.toLowerCase().includes(query.toLowerCase()))] as const).filter(([, items]) => items.length), [query])
   return <main className="docs-page">
     <header className="site-header docs-header">
-      <a className="logo-link" href="/"><div className="brand"><span>Vaiket Developers</span></div></a>
-      <nav className="docs-main-nav"><a href="/">Home</a><a className="active" href="/docs">API <ChevronDown aria-hidden="true" size={15} /></a><a href="#api-reference">Resources <ChevronDown aria-hidden="true" size={15} /></a></nav>
+      <Link className="logo-link" href="/"><div className="brand"><span>Vaiket Developers</span></div></Link>
+      <nav className="docs-main-nav"><Link href="/">Home</Link><Link className="active" href="/docs">API <ChevronDown aria-hidden="true" size={15} /></Link><a href="#api-reference">Resources <ChevronDown aria-hidden="true" size={15} /></a></nav>
       <div className="header-actions"><a className="dashboard-button" href="https://app.vaiket.com/dashboard/settings?view=api-credentials">Developer Dashboard <ArrowRight aria-hidden="true" size={17} strokeWidth={2.2} /></a><button className="icon-button" aria-label="Search"><Search size={20} strokeWidth={2} /></button><button className="filter-button" aria-label="Settings"><SlidersHorizontal size={20} strokeWidth={1.8} /></button></div>
     </header>
     <div className="docs-tabs"><a className="active" href="#overview">Overview</a><a href="#whatsapp-api">WhatsApp API</a><a href="#crm-api">CRM API</a><a href="#ai-walkthrough">AI integration</a><a href="#api-reference">API reference</a></div>
     <button className="docs-mobile-toggle" onClick={() => setSidebarOpen(!sidebarOpen)}>{sidebarOpen ? 'Close navigation' : 'Open documentation menu'}</button>
     <div className="docs-layout">
       <aside className={sidebarOpen ? 'docs-sidebar open' : 'docs-sidebar'}>
-        <a className="sidebar-home" href="/docs">Overview</a>
+        <Link className="sidebar-home" href="/docs">Overview</Link>
         <label className="docs-search"><Search size={15} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search docs" aria-label="Search documentation" /></label>
         {filteredGroups.map(([title, items]) => <div className="sidebar-group" key={title}><h3>{title}</h3>{items.map(([label, id]) => <a href={`#${id}`} key={id} onClick={() => setSidebarOpen(false)}>{label}</a>)}</div>)}
         <div className="sidebar-group"><h3>Reference</h3><a href="#api-reference">All endpoints</a><a href="#security-note">Security note</a></div>
