@@ -1,0 +1,121 @@
+openapi: 3.1.0
+info:
+  title: Vaiket WhatsApp OTP API
+  version: 1.0.0
+  description: Implemented Vaiket WhatsApp OTP Verification API. OTP requires a tenant-owned WhatsApp account activated with an approved AUTHENTICATION template using COPY_CODE.
+servers:
+  - url: https://app.vaiket.com
+security:
+  - bearerAuth: []
+tags:
+  - name: WhatsApp OTP
+paths:
+  /api/v1/otp/send:
+    post:
+      tags: [WhatsApp OTP]
+      summary: Queue an OTP
+      operationId: sendOtp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SendOtpRequest' }
+            example: { phone: RECIPIENT_PHONE_DIGITS, accountId: VAIKET_ACCOUNT_ID, idempotencyKey: ORDER_123_OTP_1, clientReference: ORDER_123 }
+      responses:
+        '202': { description: OTP session created and queued, content: { application/json: { schema: { $ref: '#/components/schemas/QueuedOtpResponse' } } } }
+        '200': { description: Existing session returned for a repeated idempotency key, content: { application/json: { schema: { $ref: '#/components/schemas/IdempotentReplayResponse' } } } }
+        '400': { description: Invalid JSON, phone, or unavailable approved OTP template, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '401': { $ref: '#/components/responses/InvalidApiKey' }
+        '402': { description: Daily or monthly quota reached, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '403': { description: Client, country, account, or template activation is not eligible, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '429': { description: IP or phone send limit reached, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+  /api/v1/otp/verify:
+    post:
+      tags: [WhatsApp OTP]
+      summary: Verify an OTP
+      operationId: verifyOtp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyOtpRequest' }
+            example: { sessionId: SESSION_ID, otp: '123456' }
+      responses:
+        '200': { description: OTP verified, content: { application/json: { schema: { $ref: '#/components/schemas/VerifiedOtpResponse' } } } }
+        '400': { description: Missing or invalid OTP, content: { application/json: { schema: { $ref: '#/components/schemas/VerificationErrorResponse' } } } }
+        '401': { $ref: '#/components/responses/InvalidApiKey' }
+        '404': { description: Session not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Session already verified or unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/StateErrorResponse' } } } }
+        '410': { description: OTP expired, content: { application/json: { schema: { $ref: '#/components/schemas/StateErrorResponse' } } } }
+        '423': { description: Session locked after too many failed attempts, content: { application/json: { schema: { $ref: '#/components/schemas/VerificationErrorResponse' } } } }
+  /api/v1/otp/resend:
+    post:
+      tags: [WhatsApp OTP]
+      summary: Queue a replacement OTP
+      operationId: resendOtp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResendOtpRequest' }
+            example: { sessionId: SESSION_ID }
+      responses:
+        '202': { description: Replacement OTP queued, content: { application/json: { schema: { $ref: '#/components/schemas/QueuedOtpResponse' } } } }
+        '400': { description: Missing session ID, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '401': { $ref: '#/components/responses/InvalidApiKey' }
+        '403': { description: OTP no longer active for the WhatsApp account, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '404': { description: Session not found, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '409': { description: Session cannot be resent, content: { application/json: { schema: { $ref: '#/components/schemas/StateErrorResponse' } } } }
+        '429': { description: Resend cooldown is active, content: { application/json: { schema: { $ref: '#/components/schemas/ResendCooldownErrorResponse' } } } }
+  /api/v1/otp/status/{sessionId}:
+    get:
+      tags: [WhatsApp OTP]
+      summary: Read OTP session status
+      operationId: getOtpStatus
+      parameters: [{ name: sessionId, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Current OTP session state, content: { application/json: { schema: { $ref: '#/components/schemas/OtpStatusResponse' } } } }
+        '401': { $ref: '#/components/responses/InvalidApiKey' }
+        '404': { description: Session not found or not visible to this API key, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: VaiketApiKey, description: Active Vaiket developer API key. Keep it server-side. }
+  responses:
+    InvalidApiKey:
+      description: Missing, malformed, expired, or revoked API key
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' }, example: { success: false, error: Invalid API key } } }
+  schemas:
+    SendOtpRequest:
+      type: object
+      anyOf: [{ required: [phone] }, { required: [to] }]
+      properties:
+        phone: { type: string, description: Recipient phone; non-digits are removed and 8–15 digits are required. }
+        to: { type: string, description: Alias for phone. }
+        accountId: { type: string, description: Tenant-owned OTP-enabled Vaiket WhatsApp account ID. }
+        senderId: { type: string, description: Alias for accountId. }
+        clientKey: { type: string, description: Optional configured sender mapping key. }
+        clientReference: { type: string, description: Optional application reference. }
+        reference: { type: string, description: Alias for clientReference. }
+        idempotencyKey: { type: string, description: Stable key for retrying the same logical send. }
+    VerifyOtpRequest:
+      type: object
+      required: [sessionId]
+      anyOf: [{ required: [otp] }, { required: [code] }]
+      properties: { sessionId: { type: string }, otp: { type: string }, code: { type: string, description: Alias for otp. } }
+    ResendOtpRequest: { type: object, required: [sessionId], properties: { sessionId: { type: string } } }
+    OtpStatus: { type: string, enum: [queued, sending, sent, delivered, read, failed, rejected, verified, locked, expired] }
+    QueuedOtpResponse:
+      type: object
+      required: [success, sessionId, status, expiresAt, resendAvailableAt]
+      properties: { success: { const: true }, sessionId: { type: string }, status: { const: queued }, expiresAt: { type: string, format: date-time }, resendAvailableAt: { type: string, format: date-time } }
+    IdempotentReplayResponse:
+      allOf: [{ $ref: '#/components/schemas/OtpStatusResponse' }, { type: object, required: [idempotentReplay], properties: { idempotentReplay: { const: true } } }]
+    OtpStatusResponse:
+      type: object
+      required: [success, sessionId, status, expiresAt, resendAvailableAt, attemptsRemaining]
+      properties: { success: { const: true }, sessionId: { type: string }, status: { $ref: '#/components/schemas/OtpStatus' }, expiresAt: { type: string, format: date-time }, resendAvailableAt: { type: string, format: date-time }, attemptsRemaining: { type: integer, minimum: 0 } }
+    VerifiedOtpResponse: { type: object, required: [success, sessionId, status], properties: { success: { const: true }, sessionId: { type: string }, status: { const: verified } } }
+    ErrorResponse: { type: object, required: [success, error], properties: { success: { const: false }, error: { type: string } } }
+    StateErrorResponse: { allOf: [{ $ref: '#/components/schemas/ErrorResponse' }, { type: object, properties: { status: { $ref: '#/components/schemas/OtpStatus' } } }] }
+    VerificationErrorResponse: { allOf: [{ $ref: '#/components/schemas/StateErrorResponse' }, { type: object, properties: { attemptsRemaining: { type: integer, minimum: 0 } } }] }
+    ResendCooldownErrorResponse: { allOf: [{ $ref: '#/components/schemas/ErrorResponse' }, { type: object, required: [resendAvailableAt], properties: { resendAvailableAt: { type: string, format: date-time } } }] }
